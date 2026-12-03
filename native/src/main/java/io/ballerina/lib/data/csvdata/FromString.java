@@ -350,10 +350,10 @@ public final class FromString {
     }
 
     private static Number parseNumberValue(String numberString, CsvConfig config) throws ParseException {
-        Locale locale = getLocale(config.locale).locale();
-        NumberFormat numberFormat = NumberFormat.getInstance(locale);
-        if (numberString.indexOf('+') > 0) {
-            String exponentSeparator = DecimalFormatSymbols.getInstance(locale).getExponentSeparator();
+        LocaleInfo localeInfo = getLocale(config.locale);
+        NumberFormat numberFormat = NumberFormat.getInstance(localeInfo.locale());
+        String exponentSeparator = localeInfo.exponentSeparator();
+        if (numberString.contains(exponentSeparator + "+")) {
             numberString = numberString.replace(exponentSeparator + "+", exponentSeparator);
         }
         return numberFormat.parse(numberString);
@@ -378,7 +378,7 @@ public final class FromString {
         String doubleRegex = "^[" + minusSign + "+]?" + numRange + "+(" +
                 (decimalSeparator == '.' ? "\\." : decimalSeparator) +
                 numRange + "*)?(" + exponentSeparator + "[+-]?" + numRange + "+)?$";
-        return new LocaleInfo(locale, intRegex, doubleRegex);
+        return new LocaleInfo(locale, intRegex, doubleRegex, exponentSeparator);
     }
 
     private static boolean isNumericType(Object value) {
@@ -386,6 +386,6 @@ public final class FromString {
                 value instanceof Short || value instanceof Byte;
     }
 
-    private record LocaleInfo(Locale locale, String intRegex, String doubleRegex) {
+    private record LocaleInfo(Locale locale, String intRegex, String doubleRegex, String exponentSeparator) {
     }
 }
