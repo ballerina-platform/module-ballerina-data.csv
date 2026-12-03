@@ -478,3 +478,28 @@ function testParseStringArrayAsExpectedTypeWithOutputHeaders() {
         ["true", "false"]
     ]);
 }
+
+@test:Config
+function testParsePositiveExponentAsFloatAndDecimal() returns error? {
+    string input = "amount\n1E5\n1E+5\n1.5E+3\n-1E+5";
+
+    float[][] floats = check csv:parseString(input);
+    float[][] expectedFloats = [[100000.0], [100000.0], [1500.0], [-100000.0]];
+    test:assertEquals(floats, expectedFloats);
+
+    decimal[][] decimals = check csv:parseString(input);
+    decimal[][] expectedDecimals = [[100000.0d], [100000.0d], [1500.0d], [-100000.0d]];
+    test:assertEquals(decimals, expectedDecimals);
+}
+
+@test:Config
+function testRejectInvalidExponentInputs() {
+    float[][]|csv:Error doublePlus = csv:parseString("amount\n1E++5");
+    test:assertTrue(doublePlus is csv:Error);
+
+    float[][]|csv:Error leadingPlus = csv:parseString("amount\n+1E+5");
+    test:assertTrue(leadingPlus is csv:Error);
+
+    int[][]|csv:Error integerTarget = csv:parseString("amount\n1E+5");
+    test:assertTrue(integerTarget is csv:Error);
+}
