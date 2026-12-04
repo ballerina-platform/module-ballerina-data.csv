@@ -78,3 +78,54 @@ function testCrLfOnlyPreservesBareLineFeedInBytes() returns error? {
     string[][] actual = check csv:parseBytes(input, {lineTerminator: csv:CRLF});
     test:assertEquals(actual, [["a", "b\nc"]]);
 }
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyFailSafeDoesNotReplayAcceptedRecords() returns error? {
+    string input = "a\nb\nc,1\r\nbad,\\q\r\ngood,2";
+    csv:ParseOptions options = {header: (), lineTerminator: csv:CRLF, failSafe: {enableConsoleLogs: false}};
+    string[][] actual = check csv:parseString(input, options);
+    test:assertEquals(actual, [["a\nb\nc", "1"], ["good", "2"]]);
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyFailSafeSkipsWholeMalformedRecord() returns error? {
+    string input = "bad,\\q\nfragment,1\r\ngood,2";
+    csv:ParseOptions options = {header: (), lineTerminator: csv:CRLF, failSafe: {enableConsoleLogs: false}};
+    string[][] actual = check csv:parseString(input, options);
+    test:assertEquals(actual, [["good", "2"]]);
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyErrorLocationCountsRecordsNotLineFeeds() {
+    string[][]|csv:Error actual = csv:parseString("a,b\nc\r\nx,\\q", {lineTerminator: csv:CRLF});
+    if actual is csv:Error {
+        test:assertTrue(actual.message().includes("line: '2'"), actual.message());
+    } else {
+        test:assertFail("Expected an error for the invalid escape");
+    }
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyHeaderAfterSkippedCrLfLineKeepsBareLineFeed() returns error? {
+    string[][] actual = check csv:parseString("ignored\r\n\nfirst,second\r\na,b", {header: 1, lineTerminator: csv:CRLF});
+    test:assertEquals(actual, [["a", "b"]]);
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyBareLineFeedAfterCrLfIsNotRecordBoundary() returns error? {
+    string[][] actual = check csv:parseString("a,b\r\n\nc,d\r\ne,f", {header: (), lineTerminator: csv:CRLF});
+    test:assertEquals(actual, [["a", "b"], ["c", "d"], ["e", "f"]]);
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyTrimsLeadingAndTrailingBareLineFeedInUnquotedFields() returns error? {
+    // A bare line feed is field content, but unquoted values are trimmed like any other whitespace.
+    string[][] actual = check csv:parseString("a,\nb,c\r\nd,e,f", {header: (), lineTerminator: csv:CRLF});
+    test:assertEquals(actual, [["a", "b", "c"], ["d", "e", "f"]]);
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyKeepsLeadingAndTrailingBareLineFeedInQuotedFields() returns error? {
+    string[][] actual = check csv:parseString("\"\na\",\"b\n\"\r\nc,d", {header: (), lineTerminator: csv:CRLF});
+    test:assertEquals(actual, [["\na", "b\n"], ["c", "d"]]);
+}

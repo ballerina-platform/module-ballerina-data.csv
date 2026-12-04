@@ -26,6 +26,28 @@ function testCrLfOnlyWithStreamInput() returns error? {
 }
 
 @test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyFailSafeStreamSkipsWholeMalformedRecord() returns error? {
+    byte[][] chunks = ["bad,\\q\nfragment,1\r\ngood,2".toBytes()];
+    stream<byte[], error?> input = new (new TestByteStreamIterator(chunks));
+    csv:ParseOptions options = {header: (), lineTerminator: csv:CRLF, failSafe: {enableConsoleLogs: false}};
+    stream<string[], csv:Error?> rows = check csv:parseToStream(input, options);
+    string[][] actual = check from string[] row in rows
+        select row;
+    test:assertEquals(actual, [["good", "2"]]);
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyFailSafeStreamKeepsCrLfPairAcrossChunks() returns error? {
+    byte[][] chunks = ["bad,\\q\nfragment,1\r".toBytes(), "\ngood,2".toBytes()];
+    stream<byte[], error?> input = new (new TestByteStreamIterator(chunks));
+    csv:ParseOptions options = {header: (), lineTerminator: csv:CRLF, failSafe: {enableConsoleLogs: false}};
+    stream<string[], csv:Error?> rows = check csv:parseToStream(input, options);
+    string[][] actual = check from string[] row in rows
+        select row;
+    test:assertEquals(actual, [["good", "2"]]);
+}
+
+@test:Config {groups: ["line-terminator"]}
 function testCrLfOnlyWithStreamOutput() returns error? {
     byte[][] chunks = ["first,second\r".toBytes(), "\na,b\nc\r".toBytes(), "\nd,e".toBytes()];
     stream<byte[], error?> input = new (new TestByteStreamIterator(chunks));

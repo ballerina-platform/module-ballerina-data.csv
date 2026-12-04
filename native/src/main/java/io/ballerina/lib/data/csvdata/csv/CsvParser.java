@@ -241,10 +241,14 @@ public final class CsvParser {
                         // Only skip to next newline if the row was not completed in this iteration.
                         // If the row was completed (e.g., conversion failed after a full parse), do not skip.
                         if (rowIncomplete) {
-                            // Skip to next newline across buffers to fully discard the malformed row
+                            // Skip to the next record boundary across buffers to fully discard the malformed row
+                            boolean followsCarriageReturn = sm.index > 0
+                                    ? sm.streamingBuff[sm.index - 1] == Constants.LineTerminator.CR
+                                    : sm.isCarriageTokenPresent;
                             while (true) {
                                 while (sm.index < sm.streamingBuffCount
-                                        && sm.streamingBuff[sm.index] != StateMachine.LINE_BREAK) {
+                                        && !sm.isRecordBoundary(sm.streamingBuff[sm.index], followsCarriageReturn)) {
+                                    followsCarriageReturn = sm.streamingBuff[sm.index] == Constants.LineTerminator.CR;
                                     sm.index++;
                                 }
                                 if (sm.index < sm.streamingBuffCount) {
@@ -383,6 +387,8 @@ public final class CsvParser {
         boolean isRowMaxSizeReached = false;
 
         boolean isCarriageTokenPresent = false;
+        // True when the character being processed is an LF that directly follows a CR.
+        boolean isPairedLineFeed = false;
         boolean enableConsoleLogs = true;
         boolean includeSourceDataInConsole = false;
 
@@ -439,6 +445,7 @@ public final class CsvParser {
             isColumnMaxSizeReached = false;
             isRowMaxSizeReached = false;
             isCarriageTokenPresent = false;
+            isPairedLineFeed = false;
             enableConsoleLogs = false;
             includeSourceDataInConsole = false;
             // Reset streaming fields
@@ -457,8 +464,20 @@ public final class CsvParser {
         }
 
         private boolean isWhitespace(char ch, Object lineTerminator) {
-            return ch == SPACE || ch == HZ_TAB || ch == CR
-                    || CsvUtils.isCharContainsInLineTerminatorUserConfig(ch, lineTerminator, isCarriageTokenPresent);
+            return ch == SPACE || ch == HZ_TAB || ch == CR || isRecordBoundary(ch, isPairedLineFeed);
+        }
+
+        /**
+         * Single place that decides whether a character ends a record, based on the configured line terminator.
+         * Every part of the parser that counts or skips records must use this method.
+         *
+         * @param ch                        the character to classify
+         * @param followsCarriageReturn     whether the previous character was a CR
+         * @return true if the character ends a record
+         */
+        private boolean isRecordBoundary(char ch, boolean followsCarriageReturn) {
+            return CsvUtils.isCharContainsInLineTerminatorUserConfig(ch, config.lineTerminator,
+                    followsCarriageReturn);
         }
 
         private static void throwExpected(String... chars) throws CsvParserException {
@@ -466,7 +485,12 @@ public final class CsvParser {
         }
 
         private void processLocation(char ch) {
-            if (ch == LINE_BREAK) {
+            // An LF can complete only one CRLF pair, so the CR flag is consumed here.
+            this.isPairedLineFeed = this.isCarriageTokenPresent && ch == LINE_BREAK;
+            if (ch != CR) {
+                this.isCarriageTokenPresent = false;
+            }
+            if (isRecordBoundary(ch, this.isPairedLineFeed)) {
                 this.line++;
                 this.column = 0;
             } else {
@@ -635,7 +659,7 @@ public final class CsvParser {
             int currentLineNumber = sm.lineNumber + 1;
             int lineBreaksCount = 0;
             while (index < count && lineBreaksCount < currentLineNumber) {
-                if (buff[index] == LINE_BREAK) {
+                if (sm.isRecordBoundary(buff[index], index > 0 && buff[index - 1] == CR)) {
                     lineBreaksCount++;
                 }
                 index++;
@@ -651,7 +675,7 @@ public final class CsvParser {
             int lineBreaksCount = 0;
             int start = 0;
             while (start < count && lineBreaksCount < targetRowNumber) {
-                if (buff[start] == LINE_BREAK) {
+                if (isRecordBoundary(buff[start], start > 0 && buff[start - 1] == CR)) {
                     lineBreaksCount++;
                 }
                 start++;
@@ -660,7 +684,8 @@ public final class CsvParser {
                 return "";
             }
             int end = start;
-            while (end < count && buff[end] != LINE_BREAK && buff[end] != EOF) {
+            while (end < count && buff[end] != EOF
+                    && !isRecordBoundary(buff[end], end > 0 && buff[end - 1] == CR)) {
                 end++;
             }
             int length = Math.max(0, end - start);
@@ -737,8 +762,7 @@ public final class CsvParser {
         }
 
         private boolean isNewLineOrEof(char ch) {
-            return ch == EOF || CsvUtils.isCharContainsInLineTerminatorUserConfig(ch,
-                    config.lineTerminator, isCarriageTokenPresent);
+            return ch == EOF || isRecordBoundary(ch, isPairedLineFeed);
         }
 
         private void growCharBuff() {
