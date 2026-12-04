@@ -4,6 +4,8 @@ import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BString;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /*
  * Configuration for CSV operations.
  *
@@ -31,6 +33,8 @@ public class CsvConfig {
     public long headerRows = 0;
     public Object customHeaders = null;
     public BMap<?, ?> failSafe;
+    // Derived configurations share the overwrite state of one CSV operation.
+    public final AtomicBoolean isLogFileOverwritten;
 
     private CsvConfig(CsvConfig config) {
         this.allowDataProjection = false;
@@ -43,6 +47,7 @@ public class CsvConfig {
         this.comment = config.comment;
         this.locale = config.locale;
         this.failSafe = config.failSafe;
+        this.isLogFileOverwritten = config.isLogFileOverwritten;
     }
 
     public static CsvConfig createParseListOptions(BMap<BString, Object> options) {
@@ -63,6 +68,7 @@ public class CsvConfig {
     public CsvConfig(boolean nilAsOptionalField, boolean absentAsNilableType, boolean allowDataProjection,
                      Object skipLines, boolean enableConstraintValidation, boolean outputWithHeaders,
                      long headerRows, Object headers, BMap<?, ?> failSafe) {
+        this.isLogFileOverwritten = new AtomicBoolean(false);
         this.nilAsOptionalField = nilAsOptionalField;
         this.absentAsNilableType = absentAsNilableType;
         this.allowDataProjection = allowDataProjection;
@@ -91,6 +97,7 @@ public class CsvConfig {
     public CsvConfig(boolean nilAsOptionalField, boolean absentAsNilableType, boolean allowDataProjection,
                      Object skipLines, boolean enableConstraintValidation, boolean outputWithHeaders,
                      Object headerOrder, BMap<?, ?> failSafe) {
+        this.isLogFileOverwritten = new AtomicBoolean(false);
         this.nilAsOptionalField = nilAsOptionalField;
         this.absentAsNilableType = absentAsNilableType;
         this.allowDataProjection = allowDataProjection;
@@ -128,6 +135,7 @@ public class CsvConfig {
                      String locale, char textEnclosure, char escapeChar, Object lineTerminator,
                      Object nilValue, char comment, Object header,
                      Object customHeadersIfHeadersAbsent, BMap<?, ?> failSafe) {
+        this.isLogFileOverwritten = new AtomicBoolean(false);
         this.nilAsOptionalField = nilAsOptionalField;
         this.absentAsNilableType = absentAsNilableType;
         this.allowDataProjection = allowDataProjection;
