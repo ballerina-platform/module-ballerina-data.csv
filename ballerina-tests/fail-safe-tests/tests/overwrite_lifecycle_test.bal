@@ -22,6 +22,8 @@ import ballerina/test;
 const string OVERWRITE_INPUT = "a,b\n1,x\n2,y,9\nx,y\n3,z";
 const string PREVIOUS_LOG = "previous-operation\n";
 
+string[] fixtureDirectories = [];
+
 type OverwriteRow record {|
     int a;
     string b;
@@ -35,6 +37,7 @@ type OverwriteOther record {|
 type OverwriteRows (OverwriteRow|OverwriteOther)[];
 
 type OverwriteFixture record {|
+    string directory;
     string logPath;
     string inputPath;
     csv:ParseOptions options;
@@ -135,6 +138,28 @@ function testOverwriteKeepsErrorsAcrossStreamRows() returns error? {
 }
 
 @test:Config {groups: ["overwrite-lifecycle"]}
+function testOverwriteKeepsErrorsAcrossStreamRowsWithUnionTarget() returns error? {
+    OverwriteFixture fixture = check createOverwriteFixture();
+    check io:fileWriteString(fixture.inputPath, "a,b\n1,x\nx,y\n3,z\n4,w,9\ny,q\n5,t");
+    stream<byte[], io:Error?> input = check io:fileReadBlocksAsStream(fixture.inputPath);
+    stream<OverwriteRow|OverwriteOther, csv:Error?> rows = check csv:parseToStream(input, fixture.options);
+    (OverwriteRow|OverwriteOther)[] actual = check from OverwriteRow|OverwriteOther row in rows
+        select row;
+    string content = check readAndRemoveOverwriteFixture(fixture);
+    test:assertEquals(actual, [{a: 1, b: "x"}, {a: 3, b: "z"}, {a: 5, b: "t"}]);
+    test:assertTrue(content.includes("invalid number of headers"), "Missing parse-stage error: " + content);
+    test:assertTrue(content.includes("no mapping type found"), "Missing conversion-stage error: " + content);
+    test:assertFalse(content.includes(PREVIOUS_LOG.trim()));
+}
+
+@test:Config {groups: ["overwrite-lifecycle"]}
+function testOverwriteFixtureDirectoryIsRemoved() returns error? {
+    OverwriteFixture fixture = check createOverwriteFixture();
+    string _ = check readAndRemoveOverwriteFixture(fixture);
+    test:assertFalse(check file:test(fixture.directory, file:EXISTS));
+}
+
+@test:Config {groups: ["overwrite-lifecycle"]}
 function testOverwriteResetsForListAndTransform() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     csv:ParseListOptions listOptions = {headerRows: 1, failSafe: fixture.options.failSafe};
@@ -163,14 +188,26 @@ function createOverwriteFixture(csv:FileWriteOption mode = csv:OVERWRITE) return
             fileOutputMode: {filePath: logPath, fileWriteOption: mode, contentType: csv:METADATA}
         }
     };
-    return {logPath, inputPath, options};
+    fixtureDirectories.push(directory);
+    return {directory, logPath, inputPath, options};
 }
 
 function readAndRemoveOverwriteFixture(OverwriteFixture fixture) returns string|error {
     string content = check io:fileReadString(fixture.logPath);
-    check file:remove(fixture.inputPath);
-    check file:remove(fixture.logPath);
+    check file:remove(fixture.directory, file:RECURSIVE);
     return content;
+}
+
+// Removes fixture directories left behind when a test fails before its own cleanup.
+@test:AfterEach
+function removeOverwriteFixtureDirectories() {
+    foreach string directory in fixtureDirectories {
+        file:Error? result = file:remove(directory, file:RECURSIVE);
+        if result is file:Error {
+            // Already removed by the test itself.
+        }
+    }
+    fixtureDirectories.removeAll();
 }
 
 function assertOverwriteRows(OverwriteRows actual) {

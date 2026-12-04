@@ -34,7 +34,7 @@ public class CsvConfig {
     public Object customHeaders = null;
     public BMap<?, ?> failSafe;
     // Derived configurations share the overwrite state of one CSV operation.
-    public AtomicBoolean isLogFileOverwritten = new AtomicBoolean(false);
+    public final AtomicBoolean isLogFileOverwritten;
 
     private CsvConfig(CsvConfig config) {
         this.allowDataProjection = false;
@@ -68,6 +68,7 @@ public class CsvConfig {
     public CsvConfig(boolean nilAsOptionalField, boolean absentAsNilableType, boolean allowDataProjection,
                      Object skipLines, boolean enableConstraintValidation, boolean outputWithHeaders,
                      long headerRows, Object headers, BMap<?, ?> failSafe) {
+        this.isLogFileOverwritten = new AtomicBoolean(false);
         this.nilAsOptionalField = nilAsOptionalField;
         this.absentAsNilableType = absentAsNilableType;
         this.allowDataProjection = allowDataProjection;
@@ -96,6 +97,7 @@ public class CsvConfig {
     public CsvConfig(boolean nilAsOptionalField, boolean absentAsNilableType, boolean allowDataProjection,
                      Object skipLines, boolean enableConstraintValidation, boolean outputWithHeaders,
                      Object headerOrder, BMap<?, ?> failSafe) {
+        this.isLogFileOverwritten = new AtomicBoolean(false);
         this.nilAsOptionalField = nilAsOptionalField;
         this.absentAsNilableType = absentAsNilableType;
         this.allowDataProjection = allowDataProjection;
@@ -133,6 +135,7 @@ public class CsvConfig {
                      String locale, char textEnclosure, char escapeChar, Object lineTerminator,
                      Object nilValue, char comment, Object header,
                      Object customHeadersIfHeadersAbsent, BMap<?, ?> failSafe) {
+        this.isLogFileOverwritten = new AtomicBoolean(false);
         this.nilAsOptionalField = nilAsOptionalField;
         this.absentAsNilableType = absentAsNilableType;
         this.allowDataProjection = allowDataProjection;
