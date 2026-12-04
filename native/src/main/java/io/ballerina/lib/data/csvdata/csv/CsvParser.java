@@ -1048,7 +1048,8 @@ public final class CsvParser {
             if (trim) {
                 value = value.trim();
             }
-            if (!(trim && value.isBlank() && sm.currentCsvNodeLength == 0)
+            boolean hasCarriageReturn = value.indexOf(Constants.LineTerminator.CR) >= 0;
+            if (!(value.isBlank() && !hasCarriageReturn && sm.currentCsvNodeLength == 0)
                     && !sm.isColumnMaxSizeReached && !sm.isRowMaxSizeReached) {
                 addRowValue(sm, trim);
             }

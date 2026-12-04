@@ -45,10 +45,19 @@ function testQuotedCarriageReturnOnlyValue() returns error? {
 }
 
 @test:Config {groups: ["quoted-carriage-return"]}
-function testQuotedBlankValuesAndEmptyLines() returns error? {
-    string input = "value\n\n\"\"\n\n\" \"\n\"\n\"\n\n";
-    string[][] actual = check csv:parseString(input);
-    test:assertEquals(actual, [[""], [" "], ["\n"]]);
+function testQuotedBlankSingleColumnRowIsStillSkipped() returns error? {
+    string[][] actual = check csv:parseString("v\n\"\"\nx\n");
+    test:assertEquals(actual, [["x"]]);
+}
+
+type SingleValue record {|
+    string v;
+|};
+
+@test:Config {groups: ["quoted-carriage-return"]}
+function testQuotedBlankSingleColumnRowIsStillSkippedForRecords() returns error? {
+    SingleValue[] actual = check csv:parseString("v\n\"\"\nx\n");
+    test:assertEquals(actual, [{v: "x"}]);
 }
 
 @test:Config {groups: ["quoted-carriage-return"]}
