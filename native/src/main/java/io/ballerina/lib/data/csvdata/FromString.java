@@ -46,6 +46,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.WeakHashMap;
+import java.util.regex.Pattern;
 
 /**
  * Native implementation of data:fromStringWithType(string).
@@ -377,7 +378,7 @@ public final class FromString {
         String intRegex = "^[" + minusSign + "+]?" + numRange + "+$";
         String doubleRegex = "^[" + minusSign + "+]?" + numRange + "+(" +
                 (decimalSeparator == '.' ? "\\." : decimalSeparator) +
-                numRange + "*)?(" + exponentSeparator + "[+-]?" + numRange + "+)?$";
+                numRange + "*)?(" + Pattern.quote(exponentSeparator) + "[+-]?" + numRange + "+)?$";
         return new LocaleInfo(locale, intRegex, doubleRegex, exponentSeparator);
     }
 
