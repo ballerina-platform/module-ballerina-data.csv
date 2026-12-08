@@ -46,6 +46,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.WeakHashMap;
+import java.util.regex.Pattern;
 
 /**
  * Native implementation of data:fromStringWithType(string).
@@ -350,7 +351,12 @@ public final class FromString {
     }
 
     private static Number parseNumberValue(String numberString, CsvConfig config) throws ParseException {
-        NumberFormat numberFormat = NumberFormat.getInstance(getLocale(config.locale).locale());
+        LocaleInfo localeInfo = getLocale(config.locale);
+        NumberFormat numberFormat = NumberFormat.getInstance(localeInfo.locale());
+        String exponentSeparator = localeInfo.exponentSeparator();
+        if (numberString.contains(exponentSeparator + "+")) {
+            numberString = numberString.replace(exponentSeparator + "+", exponentSeparator);
+        }
         return numberFormat.parse(numberString);
     }
 
@@ -372,8 +378,8 @@ public final class FromString {
         String intRegex = "^[" + minusSign + "+]?" + numRange + "+$";
         String doubleRegex = "^[" + minusSign + "+]?" + numRange + "+(" +
                 (decimalSeparator == '.' ? "\\." : decimalSeparator) +
-                numRange + "*)?(" + exponentSeparator + "[+-]?" + numRange + "+)?$";
-        return new LocaleInfo(locale, intRegex, doubleRegex);
+                numRange + "*)?(" + Pattern.quote(exponentSeparator) + "[+-]?" + numRange + "+)?$";
+        return new LocaleInfo(locale, intRegex, doubleRegex, exponentSeparator);
     }
 
     private static boolean isNumericType(Object value) {
@@ -381,6 +387,6 @@ public final class FromString {
                 value instanceof Short || value instanceof Byte;
     }
 
-    private record LocaleInfo(Locale locale, String intRegex, String doubleRegex) {
+    private record LocaleInfo(Locale locale, String intRegex, String doubleRegex, String exponentSeparator) {
     }
 }
