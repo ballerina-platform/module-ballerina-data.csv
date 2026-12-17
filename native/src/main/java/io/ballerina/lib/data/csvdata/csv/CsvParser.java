@@ -610,8 +610,22 @@ public final class CsvParser {
                 char[] buff = new char[1024];
                 int count;
                 AtomicBoolean isOverwritten = new AtomicBoolean(false);
+                boolean skippingMalformedRow = false;
                 while ((count = reader.read(buff)) > 0) {
                     this.index = 0;
+                    if (skippingMalformedRow) {
+                        while (this.index < count && !isRecordBoundaryAt(buff, this.index)) {
+                            this.index++;
+                        }
+                        if (this.index < count) {
+                            this.index++;
+                            skippingMalformedRow = false;
+                        }
+                    }
+                    // Recovery that used up the previous read leaves ROW_END_STATE, which consumes nothing.
+                    if (this.index < count && currentState == ROW_END_STATE) {
+                        currentState = ROW_START_STATE;
+                    }
                     while (this.index < count) {
                         try {
                             currentState = currentState.transition(this, buff, this.index, count);
@@ -625,6 +639,8 @@ public final class CsvParser {
                                 }
                                 handleFailSafeLogging(environment, failSafe, exception, buff, count, isOverwritten);
                             }
+                            // The rest of the row is in a later read if this one does not end at a boundary.
+                            skippingMalformedRow = this.index >= count && !isRecordBoundaryAt(buff, count - 1);
                             updateLineAndColumnIndexes(this);
                             currentState = (this.index >= count) ? ROW_END_STATE : ROW_START_STATE;
                         }
@@ -662,6 +678,10 @@ public final class CsvParser {
 
         private boolean followsCarriageReturn(char[] buff, int i) {
             return i > 0 ? buff[i - 1] == CR : previousReadEndedWithCarriageReturn;
+        }
+
+        private boolean isRecordBoundaryAt(char[] buff, int i) {
+            return isRecordBoundary(buff[i], followsCarriageReturn(buff, i));
         }
 
         private int getIndexOfNextLine(StateMachine sm, char[] buff, int count) {
