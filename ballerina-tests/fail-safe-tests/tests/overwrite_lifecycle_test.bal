@@ -43,7 +43,7 @@ type OverwriteFixture record {|
     csv:ParseOptions options;
 |};
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testUnionOverwriteWithStringInput() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     OverwriteRows actual = check csv:parseString(OVERWRITE_INPUT, fixture.options);
@@ -53,7 +53,7 @@ function testUnionOverwriteWithStringInput() returns error? {
     test:assertFalse(content.includes(PREVIOUS_LOG.trim()));
 }
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testUnionOverwriteWithByteInput() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     OverwriteRows actual = check csv:parseBytes(OVERWRITE_INPUT.toBytes(), fixture.options);
@@ -63,7 +63,7 @@ function testUnionOverwriteWithByteInput() returns error? {
     test:assertFalse(content.includes(PREVIOUS_LOG.trim()));
 }
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testUnionOverwriteWithStreamInput() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     stream<byte[], io:Error?> input = check io:fileReadBlocksAsStream(fixture.inputPath);
@@ -74,7 +74,7 @@ function testUnionOverwriteWithStreamInput() returns error? {
     test:assertFalse(content.includes(PREVIOUS_LOG.trim()));
 }
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testUnionAppendKeepsPreviousLogs() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture(csv:APPEND);
     OverwriteRows actual = check csv:parseString(OVERWRITE_INPUT, fixture.options);
@@ -86,7 +86,7 @@ function testUnionAppendKeepsPreviousLogs() returns error? {
     test:assertEquals(countLogEntries(content), 3);
 }
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testUnionOverwriteWithParseErrorsOnly() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     OverwriteRows actual = check csv:parseString("a,b\n1,x\n2,y,9\n3,z", fixture.options);
@@ -97,7 +97,7 @@ function testUnionOverwriteWithParseErrorsOnly() returns error? {
     test:assertEquals(countLogEntries(content), 1);
 }
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testUnionOverwriteWithConversionErrorsOnly() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     OverwriteRows actual = check csv:parseString("a,b\n1,x\nx,y\n3,z", fixture.options);
@@ -108,7 +108,7 @@ function testUnionOverwriteWithConversionErrorsOnly() returns error? {
     test:assertEquals(countLogEntries(content), 1);
 }
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testOverwriteResetsForReusedOptions() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     OverwriteRows first = check csv:parseString("a,b\n1,x\n2,y,9\n3,z", fixture.options);
@@ -122,7 +122,7 @@ function testOverwriteResetsForReusedOptions() returns error? {
     test:assertFalse(secondContent.includes(PREVIOUS_LOG.trim()));
 }
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testOverwriteKeepsErrorsAcrossStreamRows() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     check io:fileWriteString(fixture.inputPath, "a,b\n1,x\n2,y,9\n3,z\n4,w,9\n5,t");
@@ -137,7 +137,7 @@ function testOverwriteKeepsErrorsAcrossStreamRows() returns error? {
     test:assertEquals(countLogEntries(content), 2);
 }
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testOverwriteKeepsErrorsAcrossStreamRowsWithUnionTarget() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     check io:fileWriteString(fixture.inputPath, "a,b\n1,x\nx,y\n3,z\n4,w,9\ny,q\n5,t");
@@ -152,14 +152,14 @@ function testOverwriteKeepsErrorsAcrossStreamRowsWithUnionTarget() returns error
     test:assertFalse(content.includes(PREVIOUS_LOG.trim()));
 }
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testOverwriteFixtureDirectoryIsRemoved() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     string _ = check readAndRemoveOverwriteFixture(fixture);
     test:assertFalse(check file:test(fixture.directory, file:EXISTS));
 }
 
-@test:Config {groups: ["overwrite-lifecycle"]}
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testOverwriteResetsForListAndTransform() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     csv:ParseListOptions listOptions = {headerRows: 1, failSafe: fixture.options.failSafe};
