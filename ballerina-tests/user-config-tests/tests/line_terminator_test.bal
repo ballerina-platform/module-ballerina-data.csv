@@ -142,3 +142,10 @@ function testCrLfOnlyFailSafeRecoveryCountsCrLfSplitAcrossReads() returns error?
     string[][] actual = check csv:parseString(input, options);
     test:assertEquals(actual, [[first], ["good", "2"], ["tail", "3"]]);
 }
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyPreservesQuotedCarriageReturns() returns error? {
+    string input = "a,b\r\n\"x\ry\",\"p\r\nq\"\r\nc,d";
+    string[][] actual = check csv:parseString(input, {lineTerminator: csv:CRLF});
+    test:assertEquals(actual, [["x\ry", "p\r\nq"], ["c", "d"]]);
+}
