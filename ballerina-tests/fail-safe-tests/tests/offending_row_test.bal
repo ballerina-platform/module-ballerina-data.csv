@@ -45,3 +45,49 @@ function testOffendingRowPastFirstReadIsLogged() returns error? {
     test:assertEquals(rows[301], {a: 302, b: "w"});
     test:assertTrue(content.includes("\"offendingRow\":\"bad,y\""), content);
 }
+
+function streamAndReadLog(string input, csv:LineTerminator lineTerminator) returns [string[][], string]|error {
+    string directory = check file:createTempDir(prefix = "csv-offending-", dir = "target");
+    string logPath = check file:joinPath(directory, "errors.log");
+    string inputPath = check file:joinPath(directory, "input.csv");
+    check io:fileWriteString(inputPath, input);
+    stream<byte[], io:Error?> byteStream = check io:fileReadBlocksAsStream(inputPath);
+    stream<string[], csv:Error?> rows = check csv:parseToStream(byteStream, {
+        header: (),
+        lineTerminator,
+        failSafe: {
+            enableConsoleLogs: false,
+            fileOutputMode: {filePath: logPath, contentType: csv:RAW_AND_METADATA}
+        }
+    });
+    string[][] actual = check from string[] row in rows
+        select row;
+    string content = check io:fileReadString(logPath);
+    check file:remove(directory, file:RECURSIVE);
+    return [actual, content];
+}
+
+@test:Config {groups: ["fail_safe"]}
+function testStreamLogsRejectedRowWhenCrLfIsSplitAcrossReads() returns error? {
+    // The parser reads 1024 characters at a time, so the CR ends the first read and its LF starts the next.
+    string filler = "";
+    foreach int i in 0 ..< 1017 {
+        filler += "x";
+    }
+    [string[][], string] [rows, content] = check streamAndReadLog("bad,\\q" + filler + "\r\nok,2", csv:CRLF);
+    test:assertEquals(rows, [["ok", "2"]]);
+    test:assertTrue(content.includes("\"offendingRow\":\"bad,"), content);
+    test:assertFalse(content.includes("ok,2"), content);
+}
+
+@test:Config {groups: ["fail_safe"]}
+function testStreamLogsRejectedRowPastFirstRead() returns error? {
+    string input = "";
+    foreach int i in 0 ..< 300 {
+        input += "1,x\n";
+    }
+    input += "bad,\\q\n301,z";
+    [string[][], string] [rows, content] = check streamAndReadLog(input, csv:LF);
+    test:assertEquals(rows.length(), 301);
+    test:assertTrue(content.includes("\"offendingRow\":\"bad,\\q\""), content);
+}

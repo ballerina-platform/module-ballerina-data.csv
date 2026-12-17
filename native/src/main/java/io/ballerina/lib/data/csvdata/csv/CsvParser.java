@@ -156,8 +156,7 @@ public final class CsvParser {
         try {
             while (sm.currentState != StateMachine.HEADER_END_STATE && !sm.streamingEof) {
                 if (sm.index >= sm.streamingBuffCount) {
-                    sm.streamingBuffCount = reader.read(sm.streamingBuff);
-                    sm.index = 0;
+                    sm.readNextStreamingBuffer(reader);
                     if (sm.streamingBuffCount <= 0) {
                         sm.streamingEof = true;
                         sm.currentState = sm.currentState.transition(sm, new char[]{EOF}, 0, 1);
@@ -196,8 +195,7 @@ public final class CsvParser {
         try {
             while (!sm.streamingEof) {
                 if (sm.index >= sm.streamingBuffCount) {
-                    sm.streamingBuffCount = reader.read(sm.streamingBuff);
-                    sm.index = 0;
+                    sm.readNextStreamingBuffer(reader);
                     if (sm.streamingBuffCount <= 0) {
                         sm.streamingEof = true;
                         // Handle final row if present
@@ -240,6 +238,9 @@ public final class CsvParser {
                         }
 
                         boolean rowIncomplete = sm.rowIndex == startRowIndex;
+                        // Skipping may read over the buffer, so take the failed row from it first.
+                        String offendingRow = sm.getRowContaining(sm.streamingBuff,
+                                Math.max(0, sm.consumedInRead - 1), sm.streamingBuffCount);
                         // Only skip to next newline if the row was not completed in this iteration.
                         // If the row was completed (e.g., conversion failed after a full parse), do not skip.
                         if (rowIncomplete) {
@@ -267,8 +268,8 @@ public final class CsvParser {
                         }
 
                         // Log error and continue to next row
-                        sm.handleFailSafeLogging(environment, failSafe, exception,
-                                sm.streamingBuff, sm.streamingBuffCount, isOverwritten);
+                        sm.consumedInRead = sm.index;
+                        sm.logOffendingRow(environment, failSafe, exception, offendingRow, isOverwritten);
 
                         // Reset state, increment row/line only if not already counted, and continue parsing
                         if (rowIncomplete) {
@@ -686,6 +687,13 @@ public final class CsvParser {
             FailSafeUtils.handleFailSafeLogging(environment, failSafe, exception, offendingRow,
                     this.lineNumber, this.columnIndex, isOverwritten,
                     this.enableConsoleLogs, this.includeSourceDataInConsole);
+        }
+
+        private void readNextStreamingBuffer(Reader reader) throws IOException {
+            previousReadEndedWithCarriageReturn = streamingBuffCount > 0 && streamingBuff[streamingBuffCount - 1] == CR;
+            streamingBuffCount = reader.read(streamingBuff);
+            index = 0;
+            consumedInRead = 0;
         }
 
         private boolean followsCarriageReturn(char[] buff, int i) {
