@@ -1082,7 +1082,8 @@ public final class CsvParser {
             if (trim) {
                 value = value.trim();
             }
-            if (!(value.isBlank() && sm.currentCsvNodeLength == 0)
+            boolean hasCarriageReturn = value.indexOf(Constants.LineTerminator.CR) >= 0;
+            if (!(value.isBlank() && !hasCarriageReturn && sm.currentCsvNodeLength == 0)
                     && !sm.isColumnMaxSizeReached && !sm.isRowMaxSizeReached) {
                 addRowValue(sm, trim);
             }
@@ -1322,7 +1323,7 @@ public final class CsvParser {
                         handleEndOfTheRow(sm, false);
                         return ROW_END_STATE;
                     }
-                    if (ch == Constants.LineTerminator.CR) {
+                    if (ch == Constants.LineTerminator.CR && sm.isQuoteClosed) {
                         sm.isCarriageTokenPresent = true;
                         continue;
                     } else if (!(sm.isCarriageTokenPresent && ch == Constants.LineTerminator.LF)) {
@@ -1388,7 +1389,7 @@ public final class CsvParser {
                         handleEndOfTheRow(sm);
                         return ROW_END_STATE;
                     }
-                    if (ch == Constants.LineTerminator.CR) {
+                    if (ch == Constants.LineTerminator.CR && sm.isQuoteClosed) {
                         sm.isCarriageTokenPresent = true;
                         continue;
                     } else if (!(sm.isCarriageTokenPresent && ch == Constants.LineTerminator.LF)) {
