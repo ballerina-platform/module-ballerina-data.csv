@@ -215,6 +215,8 @@ public final class CsvParser {
 
                 int startRowIndex = sm.rowIndex;
                 while (sm.index < sm.streamingBuffCount) {
+                    // Parsing consumes the CR flag, so keep its value from before this transition for recovery.
+                    boolean carriageReturnBeforeTransition = sm.isCarriageTokenPresent;
                     try {
                         sm.currentState = sm.currentState.transition(sm, sm.streamingBuff, sm.index,
                                 sm.streamingBuffCount);
@@ -244,7 +246,7 @@ public final class CsvParser {
                             // Skip to the next record boundary across buffers to fully discard the malformed row
                             boolean followsCarriageReturn = sm.index > 0
                                     ? sm.streamingBuff[sm.index - 1] == Constants.LineTerminator.CR
-                                    : sm.isCarriageTokenPresent;
+                                    : carriageReturnBeforeTransition;
                             while (true) {
                                 while (sm.index < sm.streamingBuffCount
                                         && !sm.isRecordBoundary(sm.streamingBuff[sm.index], followsCarriageReturn)) {
@@ -389,6 +391,8 @@ public final class CsvParser {
         boolean isCarriageTokenPresent = false;
         // True when the character being processed is an LF that directly follows a CR.
         boolean isPairedLineFeed = false;
+        // True when the read before the current buffer ended with a CR.
+        boolean previousReadEndedWithCarriageReturn = false;
         boolean enableConsoleLogs = true;
         boolean includeSourceDataInConsole = false;
 
@@ -446,6 +450,7 @@ public final class CsvParser {
             isRowMaxSizeReached = false;
             isCarriageTokenPresent = false;
             isPairedLineFeed = false;
+            previousReadEndedWithCarriageReturn = false;
             enableConsoleLogs = false;
             includeSourceDataInConsole = false;
             // Reset streaming fields
@@ -624,6 +629,7 @@ public final class CsvParser {
                             currentState = (this.index >= count) ? ROW_END_STATE : ROW_START_STATE;
                         }
                     }
+                    this.previousReadEndedWithCarriageReturn = buff[count - 1] == CR;
                 }
                 reader.close();
                 try {
@@ -654,12 +660,16 @@ public final class CsvParser {
                     this.enableConsoleLogs, this.includeSourceDataInConsole);
         }
 
+        private boolean followsCarriageReturn(char[] buff, int i) {
+            return i > 0 ? buff[i - 1] == CR : previousReadEndedWithCarriageReturn;
+        }
+
         private int getIndexOfNextLine(StateMachine sm, char[] buff, int count) {
             int index = 0;
             int currentLineNumber = sm.lineNumber + 1;
             int lineBreaksCount = 0;
             while (index < count && lineBreaksCount < currentLineNumber) {
-                if (sm.isRecordBoundary(buff[index], index > 0 && buff[index - 1] == CR)) {
+                if (sm.isRecordBoundary(buff[index], sm.followsCarriageReturn(buff, index))) {
                     lineBreaksCount++;
                 }
                 index++;
@@ -675,7 +685,7 @@ public final class CsvParser {
             int lineBreaksCount = 0;
             int start = 0;
             while (start < count && lineBreaksCount < targetRowNumber) {
-                if (isRecordBoundary(buff[start], start > 0 && buff[start - 1] == CR)) {
+                if (isRecordBoundary(buff[start], followsCarriageReturn(buff, start))) {
                     lineBreaksCount++;
                 }
                 start++;
@@ -685,7 +695,7 @@ public final class CsvParser {
             }
             int end = start;
             while (end < count && buff[end] != EOF
-                    && !isRecordBoundary(buff[end], end > 0 && buff[end - 1] == CR)) {
+                    && !isRecordBoundary(buff[end], followsCarriageReturn(buff, end))) {
                 end++;
             }
             int length = Math.max(0, end - start);

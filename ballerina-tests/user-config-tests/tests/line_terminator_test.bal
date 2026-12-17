@@ -129,3 +129,16 @@ function testCrLfOnlyKeepsLeadingAndTrailingBareLineFeedInQuotedFields() returns
     string[][] actual = check csv:parseString("\"\na\",\"b\n\"\r\nc,d", {header: (), lineTerminator: csv:CRLF});
     test:assertEquals(actual, [["\na", "b\n"], ["c", "d"]]);
 }
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyFailSafeRecoveryCountsCrLfSplitAcrossReads() returns error? {
+    // The parser reads 1024 characters at a time, so the first CR ends one read and its LF starts the next.
+    string first = "";
+    foreach int i in 0 ..< 1023 {
+        first += "a";
+    }
+    string input = first + "\r\nbad,\\q\r\ngood,2\r\ntail,3";
+    csv:ParseOptions options = {header: (), lineTerminator: csv:CRLF, failSafe: {enableConsoleLogs: false}};
+    string[][] actual = check csv:parseString(input, options);
+    test:assertEquals(actual, [[first], ["good", "2"], ["tail", "3"]]);
+}

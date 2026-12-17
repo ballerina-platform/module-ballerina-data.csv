@@ -56,3 +56,34 @@ function testCrLfOnlyWithStreamOutput() returns error? {
         select row;
     test:assertEquals(actual, [["a", "b\nc"], ["d", "e"]]);
 }
+
+// The parser reads 1024 characters at a time, so this puts a CR at the end of one read and its LF in the next.
+function repeatChar(string char, int count) returns string {
+    string result = "";
+    foreach int i in 0 ..< count {
+        result += char;
+    }
+    return result;
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyFailSafeStreamKeepsRowAfterFailureOnSplitLineFeed() returns error? {
+    string input = repeatChar("a", 1023) + "\r\n42\r\n43\r\n";
+    stream<byte[], error?> byteStream = new (new TestByteStreamIterator([input.toBytes()]));
+    csv:ParseOptions options = {header: (), lineTerminator: csv:CRLF, failSafe: {enableConsoleLogs: false}};
+    stream<int[], csv:Error?> rows = check csv:parseToStream(byteStream, options);
+    int[][] actual = check from int[] row in rows
+        select row;
+    test:assertEquals(actual, [[42], [43]]);
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testCrLfOnlyFailSafeStreamSkipsRecordAcrossReads() returns error? {
+    string input = "bad,\\q\n" + repeatChar("x", 1016) + "\r\ngood,2";
+    stream<byte[], error?> byteStream = new (new TestByteStreamIterator([input.toBytes()]));
+    csv:ParseOptions options = {header: (), lineTerminator: csv:CRLF, failSafe: {enableConsoleLogs: false}};
+    stream<string[], csv:Error?> rows = check csv:parseToStream(byteStream, options);
+    string[][] actual = check from string[] row in rows
+        select row;
+    test:assertEquals(actual, [["good", "2"]]);
+}
