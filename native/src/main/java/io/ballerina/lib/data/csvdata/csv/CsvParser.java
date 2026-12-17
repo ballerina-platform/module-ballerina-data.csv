@@ -393,6 +393,8 @@ public final class CsvParser {
         boolean isPairedLineFeed = false;
         // True when the read before the current buffer ended with a CR.
         boolean previousReadEndedWithCarriageReturn = false;
+        // Characters taken from the current read, which locates a failure within the buffer.
+        int consumedInRead = 0;
         boolean enableConsoleLogs = true;
         boolean includeSourceDataInConsole = false;
 
@@ -451,6 +453,7 @@ public final class CsvParser {
             isCarriageTokenPresent = false;
             isPairedLineFeed = false;
             previousReadEndedWithCarriageReturn = false;
+            consumedInRead = 0;
             enableConsoleLogs = false;
             includeSourceDataInConsole = false;
             // Reset streaming fields
@@ -490,6 +493,7 @@ public final class CsvParser {
         }
 
         private void processLocation(char ch) {
+            this.consumedInRead++;
             // An LF can complete only one CRLF pair, so the CR flag is consumed here.
             this.isPairedLineFeed = this.isCarriageTokenPresent && ch == LINE_BREAK;
             if (ch != CR) {
@@ -622,6 +626,7 @@ public final class CsvParser {
                             skippingMalformedRow = false;
                         }
                     }
+                    this.consumedInRead = this.index;
                     // Recovery that used up the previous read leaves ROW_END_STATE, which consumes nothing.
                     if (this.index < count && currentState == ROW_END_STATE) {
                         currentState = ROW_START_STATE;
@@ -630,14 +635,17 @@ public final class CsvParser {
                         try {
                             currentState = currentState.transition(this, buff, this.index, count);
                         } catch (Exception exception) {
-                            this.index = getIndexOfNextLine(this, buff, count);
+                            int failureIndex = Math.max(0, this.consumedInRead - 1);
+                            this.index = getIndexOfNextLine(buff, failureIndex, count);
+                            this.consumedInRead = this.index;
                             if (this.index <= count) {
                                 BMap<?, ?> failSafe = config.failSafe;
                                 if (failSafe == null || !isAllowedFailSafe(exception)) {
                                     reader.close();
                                     throw exception;
                                 }
-                                handleFailSafeLogging(environment, failSafe, exception, buff, count, isOverwritten);
+                                logOffendingRow(environment, failSafe, exception,
+                                        getRowContaining(buff, failureIndex, count), isOverwritten);
                             }
                             // The rest of the row is in a later read if this one does not end at a boundary.
                             skippingMalformedRow = this.index >= count && !isRecordBoundaryAt(buff, count - 1);
@@ -670,7 +678,11 @@ public final class CsvParser {
 
         public void handleFailSafeLogging(Environment environment, BMap<?, ?> failSafe, Exception exception,
                                           char[] buff, int count, AtomicBoolean isOverwritten) {
-            String offendingRow = getCurrentRowFromBuffer(buff, count);
+            logOffendingRow(environment, failSafe, exception, getCurrentRowFromBuffer(buff, count), isOverwritten);
+        }
+
+        private void logOffendingRow(Environment environment, BMap<?, ?> failSafe, Exception exception,
+                                     String offendingRow, AtomicBoolean isOverwritten) {
             FailSafeUtils.handleFailSafeLogging(environment, failSafe, exception, offendingRow,
                     this.lineNumber, this.columnIndex, isOverwritten,
                     this.enableConsoleLogs, this.includeSourceDataInConsole);
@@ -684,17 +696,24 @@ public final class CsvParser {
             return isRecordBoundary(buff[i], followsCarriageReturn(buff, i));
         }
 
-        private int getIndexOfNextLine(StateMachine sm, char[] buff, int count) {
-            int index = 0;
-            int currentLineNumber = sm.lineNumber + 1;
-            int lineBreaksCount = 0;
-            while (index < count && lineBreaksCount < currentLineNumber) {
-                if (sm.isRecordBoundary(buff[index], sm.followsCarriageReturn(buff, index))) {
-                    lineBreaksCount++;
-                }
+        private int getIndexOfNextLine(char[] buff, int from, int count) {
+            int index = from;
+            while (index < count && !isRecordBoundaryAt(buff, index)) {
                 index++;
             }
-            return index;
+            return index < count ? index + 1 : count;
+        }
+
+        private String getRowContaining(char[] buff, int position, int count) {
+            int start = position;
+            while (start > 0 && !isRecordBoundaryAt(buff, start - 1)) {
+                start--;
+            }
+            int end = start;
+            while (end < count && buff[end] != EOF && !isRecordBoundaryAt(buff, end)) {
+                end++;
+            }
+            return new String(buff, start, end - start);
         }
 
         private String getCurrentRowFromBuffer(char[] buff, int count) {

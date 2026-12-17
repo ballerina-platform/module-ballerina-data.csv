@@ -71,3 +71,22 @@ function testFailSafeRecoveryOfRowSpanningSeveralReadsReturns() {
 function testFailSafeRecoveryOfLastRowEndingAtReadEndReturns() {
     assertRowsBeforeTimeout("\\q" + filler(1020) + "\r\n", csv:CRLF, []);
 }
+
+@test:Config {groups: ["line-terminator"]}
+function testFailSafeRecoveryOfSecondBadRowAfterFirstReadKeepsFollowingRows() {
+    string input = "first,1\r\n\\q\n" + filler(1011) + "\r\nbad,\\q\r\ngood,2\r\ntail,3\r\nlast,4";
+    assertRowsBeforeTimeout(input, csv:CRLF, [["first", "1"], ["good", "2"], ["tail", "3"], ["last", "4"]]);
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testFailSafeRecoveryPastFirstReadKeepsFollowingRows() {
+    string input = "";
+    string[][] expected = [];
+    foreach int i in 0 ..< 300 {
+        input += "1,x\n";
+        expected.push(["1", "x"]);
+    }
+    input += "bad,\\q\n301,z\n302,w";
+    expected.push(["301", "z"], ["302", "w"]);
+    assertRowsBeforeTimeout(input, csv:LF, expected);
+}
