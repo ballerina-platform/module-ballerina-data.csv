@@ -41,6 +41,7 @@ import java.math.BigDecimal;
 import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
 import java.text.ParseException;
+import java.text.ParsePosition;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -354,10 +355,13 @@ public final class FromString {
         LocaleInfo localeInfo = getLocale(config.locale);
         NumberFormat numberFormat = NumberFormat.getInstance(localeInfo.locale());
         String exponentSeparator = localeInfo.exponentSeparator();
-        if (numberString.contains(exponentSeparator + "+")) {
-            numberString = numberString.replace(exponentSeparator + "+", exponentSeparator);
+        String normalized = numberString.replace(exponentSeparator + "+", exponentSeparator);
+        ParsePosition position = new ParsePosition(0);
+        Number number = numberFormat.parse(normalized, position);
+        if (number == null || position.getIndex() != normalized.length()) {
+            throw new ParseException(numberString, position.getIndex());
         }
-        return numberFormat.parse(numberString);
+        return number;
     }
 
     private static LocaleInfo getLocale(String localeStr) {

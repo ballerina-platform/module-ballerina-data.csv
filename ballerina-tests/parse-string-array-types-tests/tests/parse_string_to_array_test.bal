@@ -490,6 +490,9 @@ function testParsePositiveExponentAsFloatAndDecimal() returns error? {
     decimal[][] decimals = check csv:parseString(input);
     decimal[][] expectedDecimals = [[100000.0d], [100000.0d], [1500.0d], [-100000.0d]];
     test:assertEquals(decimals, expectedDecimals);
+
+    json[][] jsonValues = check csv:parseString(input);
+    test:assertEquals(jsonValues, [[100000.0], [100000.0], [1500.0], [-100000.0]]);
 }
 
 @test:Config
@@ -502,6 +505,12 @@ function testParseSwedishExponentSeparator() returns error? {
     decimal[][] decimals = check csv:parseString(input, {locale: "sv_SE"});
     decimal[][] expectedDecimals = [[100000.0d]];
     test:assertEquals(decimals, expectedDecimals);
+}
+
+@test:Config
+function testRejectPartiallyParsedSwedishExponent() {
+    float[][]|csv:Error result = csv:parseString("amount\n1×10^-5", {locale: "sv_SE"});
+    test:assertTrue(result is csv:Error);
 }
 
 @test:Config

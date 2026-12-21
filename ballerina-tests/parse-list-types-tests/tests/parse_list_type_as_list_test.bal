@@ -19,6 +19,12 @@ import ballerina/data.csv;
 import ballerina/test;
 
 @test:Config
+function testParseListWithPositiveExponent() returns error? {
+    float[][] values = check csv:parseList([["1.5E+3"]]);
+    test:assertEquals(values, [[1500.0]]);
+}
+
+@test:Config
 function testFromCsvWithTypeForTupleAndTupleAsExpectedType() {
     StringTuple1Array|csv:Error st1st1 = csv:parseList([st1, st1], {}, StringTuple1Array);
     test:assertEquals(st1st1, [
