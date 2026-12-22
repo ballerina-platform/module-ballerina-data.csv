@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## Unreleased
 
 ### Fixed
+- [[#9412] Honor the configured line terminator when parsing, recovering from errors and reporting error locations](https://github.com/ballerina-platform/ballerina-library/issues/9412)
 - [[#9413] Preserve carriage returns inside quoted CSV fields and headers](https://github.com/ballerina-platform/ballerina-library/issues/9413)
 - [[#9792] Fix CSV parsing of numbers with an explicit positive exponent](https://github.com/ballerina-platform/ballerina-library/issues/9792)
 
