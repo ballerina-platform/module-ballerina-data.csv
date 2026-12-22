@@ -41,11 +41,13 @@ import java.math.BigDecimal;
 import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
 import java.text.ParseException;
+import java.text.ParsePosition;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.WeakHashMap;
+import java.util.regex.Pattern;
 
 /**
  * Native implementation of data:fromStringWithType(string).
@@ -350,8 +352,16 @@ public final class FromString {
     }
 
     private static Number parseNumberValue(String numberString, CsvConfig config) throws ParseException {
-        NumberFormat numberFormat = NumberFormat.getInstance(getLocale(config.locale).locale());
-        return numberFormat.parse(numberString);
+        LocaleInfo localeInfo = getLocale(config.locale);
+        NumberFormat numberFormat = NumberFormat.getInstance(localeInfo.locale());
+        String exponentSeparator = localeInfo.exponentSeparator();
+        String normalized = numberString.replace(exponentSeparator + "+", exponentSeparator);
+        ParsePosition position = new ParsePosition(0);
+        Number number = numberFormat.parse(normalized, position);
+        if (number == null || position.getIndex() != normalized.length()) {
+            throw new ParseException(numberString, position.getIndex());
+        }
+        return number;
     }
 
     private static LocaleInfo getLocale(String localeStr) {
@@ -372,8 +382,8 @@ public final class FromString {
         String intRegex = "^[" + minusSign + "+]?" + numRange + "+$";
         String doubleRegex = "^[" + minusSign + "+]?" + numRange + "+(" +
                 (decimalSeparator == '.' ? "\\." : decimalSeparator) +
-                numRange + "*)?(" + exponentSeparator + "[+-]?" + numRange + "+)?$";
-        return new LocaleInfo(locale, intRegex, doubleRegex);
+                numRange + "*)?(" + Pattern.quote(exponentSeparator) + "[+-]?" + numRange + "+)?$";
+        return new LocaleInfo(locale, intRegex, doubleRegex, exponentSeparator);
     }
 
     private static boolean isNumericType(Object value) {
@@ -381,6 +391,6 @@ public final class FromString {
                 value instanceof Short || value instanceof Byte;
     }
 
-    private record LocaleInfo(Locale locale, String intRegex, String doubleRegex) {
+    private record LocaleInfo(Locale locale, String intRegex, String doubleRegex, String exponentSeparator) {
     }
 }
