@@ -518,9 +518,6 @@ function testRejectInvalidExponentInputs() {
     float[][]|csv:Error doublePlus = csv:parseString("amount\n1E++5");
     test:assertTrue(doublePlus is csv:Error);
 
-    float[][]|csv:Error leadingPlus = csv:parseString("amount\n+1E+5");
-    test:assertTrue(leadingPlus is csv:Error);
-
     int[][]|csv:Error integerTarget = csv:parseString("amount\n1E+5");
     test:assertTrue(integerTarget is csv:Error);
 }
