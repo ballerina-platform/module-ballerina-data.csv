@@ -46,6 +46,57 @@ function testOffendingRowPastFirstReadIsLogged() returns error? {
     test:assertTrue(content.includes("\"offendingRow\":\"bad,y\""), content);
 }
 
+type NamedCount record {|
+    string a;
+    int b;
+|};
+
+@test:Config {groups: ["fail_safe"]}
+function testOffendingLastRowWithoutTerminatorIsLogged() returns error? {
+    // The last value ends at the end of the input, so its conversion fails there.
+    check assertLastRowIsLogged("x", csv:LF);
+}
+
+@test:Config {groups: ["fail_safe"]}
+function testOffendingLastRowAfterCrLfSplitAcrossReadsIsLogged() returns error? {
+    // The CR is the last of the first 1024 characters, and its LF starts the next read.
+    string name = "";
+    foreach int i in 0 ..< 1016 {
+        name += "x";
+    }
+    check assertLastRowIsLogged(name, csv:CRLF);
+}
+
+@test:Config {groups: ["fail_safe"]}
+function testRejectedLastRowIsNotReturned() returns error? {
+    // The values read before the failure must not come back as a row at the end of the input.
+    foreach string ending in ["", "\n", "\n\n"] {
+        string[][]|csv:Error lists = csv:parseString("x,1\ny,\\q" + ending,
+                {header: (), failSafe: {enableConsoleLogs: false}});
+        test:assertEquals(lists, [["x", "1"]]);
+        NamedCount[]|csv:Error records = csv:parseString("a,b\nx,1\ny,bad" + ending,
+                {failSafe: {enableConsoleLogs: false}});
+        test:assertEquals(records, [{a: "x", b: 1}]);
+    }
+}
+
+function assertLastRowIsLogged(string name, csv:LineTerminator lineTerminator) returns error? {
+    string terminator = lineTerminator == csv:CRLF ? "\r\n" : "\n";
+    string directory = check file:createTempDir(prefix = "csv-offending-", dir = "target");
+    string logPath = check file:joinPath(directory, "errors.log");
+    NamedCount[] rows = check csv:parseString(string:'join(terminator, "a,b", name + ",1", "y,bad"), {
+        lineTerminator,
+        failSafe: {
+            enableConsoleLogs: false,
+            fileOutputMode: {filePath: logPath, contentType: csv:RAW_AND_METADATA}
+        }
+    });
+    string content = check io:fileReadString(logPath);
+    check file:remove(directory, file:RECURSIVE);
+    test:assertEquals(rows, [{a: name, b: 1}]);
+    test:assertTrue(content.includes("\"offendingRow\":\"y,bad\""), content);
+}
+
 function streamAndReadLog(string input, csv:LineTerminator lineTerminator) returns [string[][], string]|error {
     string directory = check file:createTempDir(prefix = "csv-offending-", dir = "target");
     string logPath = check file:joinPath(directory, "errors.log");
@@ -53,13 +104,13 @@ function streamAndReadLog(string input, csv:LineTerminator lineTerminator) retur
     check io:fileWriteString(inputPath, input);
     stream<byte[], io:Error?> byteStream = check io:fileReadBlocksAsStream(inputPath);
     stream<string[], csv:Error?> rows = check csv:parseToStream(byteStream, {
-        header: (),
-        lineTerminator,
-        failSafe: {
-            enableConsoleLogs: false,
-            fileOutputMode: {filePath: logPath, contentType: csv:RAW_AND_METADATA}
-        }
-    });
+    header: (),
+    lineTerminator,
+    failSafe: {
+        enableConsoleLogs: false,
+        fileOutputMode: {filePath: logPath, contentType: csv:RAW_AND_METADATA}
+    }
+});
     string[][] actual = check from string[] row in rows
         select row;
     string content = check io:fileReadString(logPath);

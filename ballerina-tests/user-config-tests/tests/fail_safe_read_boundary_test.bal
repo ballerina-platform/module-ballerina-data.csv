@@ -90,3 +90,34 @@ function testFailSafeRecoveryPastFirstReadKeepsFollowingRows() {
     expected.push(["301", "z"], ["302", "w"]);
     assertRowsBeforeTimeout(input, csv:LF, expected);
 }
+
+isolated function parseBadRowAtEveryOffset(int 'start, int end, csv:LineTerminator lineTerminator)
+        returns int[]|csv:Error {
+    string terminator = lineTerminator == csv:CRLF ? "\r\n" : "\n";
+    int[] failedOffsets = [];
+    foreach int offset in 'start ... end {
+        // The first row fills the input up to the offset, where the bad row starts.
+        string first = filler(offset - 2 - terminator.length());
+        string input = string:'join(terminator, first + ",1", "bad,\\q", "good,2", "tail,3");
+        string[][] rows = check parseRows(input, lineTerminator);
+        if rows != [[first, "1"], ["good", "2"], ["tail", "3"]] {
+            failedOffsets.push(offset);
+        }
+    }
+    return failedOffsets;
+}
+
+@test:Config {groups: ["line-terminator"]}
+function testFailSafeRecoveryWithBadRowAtEveryOffsetAroundReadEnd() {
+    csv:LineTerminator[] lineTerminators = [csv:LF, csv:CRLF];
+    foreach csv:LineTerminator lineTerminator in lineTerminators {
+        future<int[]|csv:Error> parsing = @strand {thread: "any"}
+                start parseBadRowAtEveryOffset(1000, 1050, lineTerminator);
+        future<()> timer = @strand {thread: "any"} start expire();
+        int[]|error? failedOffsets = wait parsing | timer;
+        if failedOffsets is () {
+            test:assertFail("parseString did not return within 30 seconds");
+        }
+        test:assertEquals(failedOffsets, [], "Wrong rows when the bad row starts at these offsets");
+    }
+}

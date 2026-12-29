@@ -493,6 +493,11 @@ public final class CsvParser {
             throw new CsvParserException("expected '" + String.join("' or '", chars) + "'");
         }
 
+        /**
+         * Updates the position for a character that is about to be parsed.
+         * Every state must call this exactly once per character, before it can throw. Fail-safe recovery finds the
+         * failing character through {@code consumedInRead}, so a missed or repeated call gives a wrong position.
+         */
         private void processLocation(char ch) {
             this.consumedInRead++;
             // An LF can complete only one CRLF pair, so the CR flag is consumed here.
@@ -614,9 +619,14 @@ public final class CsvParser {
             try {
                 char[] buff = new char[1024];
                 int count;
+                int lastReadCount = 0;
+                boolean lastReadEndedWithCarriageReturn = false;
                 AtomicBoolean isOverwritten = new AtomicBoolean(false);
                 boolean skippingMalformedRow = false;
                 while ((count = reader.read(buff)) > 0) {
+                    lastReadCount = count;
+                    this.previousReadEndedWithCarriageReturn = lastReadEndedWithCarriageReturn;
+                    lastReadEndedWithCarriageReturn = buff[count - 1] == CR;
                     this.index = 0;
                     if (skippingMalformedRow) {
                         while (this.index < count && !isRecordBoundaryAt(buff, this.index)) {
@@ -628,10 +638,6 @@ public final class CsvParser {
                         }
                     }
                     this.consumedInRead = this.index;
-                    // Recovery that used up the previous read leaves ROW_END_STATE, which consumes nothing.
-                    if (this.index < count && currentState == ROW_END_STATE) {
-                        currentState = ROW_START_STATE;
-                    }
                     while (this.index < count) {
                         try {
                             currentState = currentState.transition(this, buff, this.index, count);
@@ -651,10 +657,9 @@ public final class CsvParser {
                             // The rest of the row is in a later read if this one does not end at a boundary.
                             skippingMalformedRow = this.index >= count && !isRecordBoundaryAt(buff, count - 1);
                             updateLineAndColumnIndexes(this);
-                            currentState = (this.index >= count) ? ROW_END_STATE : ROW_START_STATE;
+                            currentState = ROW_START_STATE;
                         }
                     }
-                    this.previousReadEndedWithCarriageReturn = buff[count - 1] == CR;
                 }
                 reader.close();
                 try {
@@ -669,17 +674,13 @@ public final class CsvParser {
                     if (failSafe == null || !isAllowedFailSafe(exception)) {
                         throw exception;
                     }
-                    handleFailSafeLogging(environment, failSafe, exception, buff, count, isOverwritten);
+                    logOffendingRow(environment, failSafe, exception,
+                            getRowContaining(buff, Math.max(0, lastReadCount - 1), lastReadCount), isOverwritten);
                 }
                 return rootCsvNode;
             } catch (IOException | CsvParserException e) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TOKEN, e.getMessage(), line, column);
             }
-        }
-
-        public void handleFailSafeLogging(Environment environment, BMap<?, ?> failSafe, Exception exception,
-                                          char[] buff, int count, AtomicBoolean isOverwritten) {
-            logOffendingRow(environment, failSafe, exception, getCurrentRowFromBuffer(buff, count), isOverwritten);
         }
 
         private void logOffendingRow(Environment environment, BMap<?, ?> failSafe, Exception exception,
@@ -722,31 +723,6 @@ public final class CsvParser {
                 end++;
             }
             return new String(buff, start, end - start);
-        }
-
-        private String getCurrentRowFromBuffer(char[] buff, int count) {
-            int targetRowNumber = this.lineNumber;
-            if (count <= 0) {
-                return "";
-            }
-            int lineBreaksCount = 0;
-            int start = 0;
-            while (start < count && lineBreaksCount < targetRowNumber) {
-                if (isRecordBoundary(buff[start], followsCarriageReturn(buff, start))) {
-                    lineBreaksCount++;
-                }
-                start++;
-            }
-            if (start >= count) {
-                return "";
-            }
-            int end = start;
-            while (end < count && buff[end] != EOF
-                    && !isRecordBoundary(buff[end], followsCarriageReturn(buff, end))) {
-                end++;
-            }
-            int length = Math.max(0, end - start);
-            return length > 0 ? new String(buff, start, length) : "";
         }
 
         void addFieldNamesForNonHeaderState() {
@@ -1166,6 +1142,7 @@ public final class CsvParser {
         private static void updateLineAndColumnIndexesWithoutRowIndexes(StateMachine sm) {
             sm.lineNumber++;
             sm.currentCsvNode = null;
+            sm.currentCsvNodeLength = 0;
             sm.isCurrentCsvNodeEmpty = true;
             sm.columnIndex = 0;
             sm.isColumnMaxSizeReached = false;
