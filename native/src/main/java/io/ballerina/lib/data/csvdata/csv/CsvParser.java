@@ -320,6 +320,8 @@ public final class CsvParser {
                 // Create a config copy for traversal with string conversion enabled
                 CsvConfig traverseConfig = CsvConfig.createConfigOptionsForUnion(config);
                 traverseConfig.stringConversion = true;
+                // A later member may accept the row, so the caller logs it once only after every member rejects it.
+                traverseConfig.failSafe = null;
                 // Pass the parsed headers for proper field mapping
                 traverseConfig.customHeadersIfHeadersAbsent = sm.headers;
                 BArray converted = (BArray) CsvTraversal.traverse(singleRowArray, traverseConfig,

@@ -148,8 +148,30 @@ function testOverwriteKeepsErrorsAcrossStreamRowsWithUnionTarget() returns error
     string content = check readAndRemoveOverwriteFixture(fixture);
     test:assertEquals(actual, [{a: 1, b: "x"}, {a: 3, b: "z"}, {a: 5, b: "t"}]);
     test:assertTrue(content.includes("invalid number of headers"), "Missing parse-stage error: " + content);
-    test:assertTrue(content.includes("no mapping type found"), "Missing conversion-stage error: " + content);
+    test:assertTrue(content.includes("source value cannot converted"), "Missing conversion-stage error: " + content);
     test:assertFalse(content.includes(PREVIOUS_LOG.trim()));
+    // One entry per rejected row, not one per union member.
+    test:assertEquals(countLogEntries(content), 3, content);
+}
+
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
+function testStreamRowAcceptedByLaterUnionMemberIsNotLogged() returns error? {
+    csv:FileWriteOption[] modes = [csv:OVERWRITE, csv:APPEND];
+    foreach csv:FileWriteOption mode in modes {
+        OverwriteFixture fixture = check createOverwriteFixture(mode);
+        // "x,1" fails for OverwriteRow and is then accepted by OverwriteOther.
+        check io:fileWriteString(fixture.inputPath, "a,b\nx,1\n4,w,9\n5,t");
+        stream<byte[], io:Error?> input = check io:fileReadBlocksAsStream(fixture.inputPath);
+        stream<OverwriteRow|OverwriteOther, csv:Error?> rows = check csv:parseToStream(input, fixture.options);
+        (OverwriteRow|OverwriteOther)[] actual = check from OverwriteRow|OverwriteOther row in rows
+            select row;
+        string content = check readAndRemoveOverwriteFixture(fixture);
+        test:assertEquals(actual, [{a: "x", b: 1}, {a: 5, b: "t"}]);
+        test:assertTrue(content.includes("invalid number of headers"), content);
+        test:assertFalse(content.includes("no mapping type found"), content);
+        // APPEND also keeps the line that was in the file before.
+        test:assertEquals(countLogEntries(content), mode == csv:OVERWRITE ? 1 : 2, content);
+    }
 }
 
 @test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
