@@ -404,13 +404,7 @@ public final class CsvTraversal {
         }
 
         private static boolean ignoreRow(int index, Object skipLinesConfig) {
-            long[] skipLines = CsvUtils.getSkipDataRows(skipLinesConfig);
-            for (long skipLine: skipLines) {
-                if (skipLine == index) {
-                    return true;
-                }
-            }
-            return false;
+            return CsvUtils.getSkipDataRows(skipLinesConfig).test(index);
         }
 
         public Object initStatesForCsvRowWithMappingAsExpectedType(Object csvElement, Type expectedType) {

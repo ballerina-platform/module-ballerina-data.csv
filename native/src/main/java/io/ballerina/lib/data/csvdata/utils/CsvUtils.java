@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.IntPredicate;
 
 import static io.ballerina.lib.data.csvdata.utils.Constants.SKIP_LINE_RANGE_SEP;
 
@@ -30,8 +31,6 @@ import static io.ballerina.lib.data.csvdata.utils.Constants.SKIP_LINE_RANGE_SEP;
  * @since 0.1.0
  */
 public class CsvUtils {
-    private static final long[] EMPTY_LONG_ARRAY =  new long[]{};
-
     public static void validateExpectedArraySize(int size, int currentSize) {
         if (size != -1 && size > currentSize) {
             throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_EXPECTED_ARRAY_SIZE, currentSize);
@@ -222,7 +221,7 @@ public class CsvUtils {
         return key;
     }
 
-    public static long[] getSkipLinesFromStringConfigValue(String configValue) {
+    private static IntPredicate getSkipLinesFromStringConfigValue(String configValue) {
         String[] parts = configValue.split(SKIP_LINE_RANGE_SEP);
         if (parts.length != 2) {
             throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_RANGE_FOR_SKIPLINES);
@@ -230,33 +229,44 @@ public class CsvUtils {
         try {
             int start = Integer.parseInt(parts[0]);
             int end = Integer.parseInt(parts[1]);
-            int size = end - start + 1;
-            if (size <= 0) {
+            if (start > end) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_RANGE_FOR_SKIPLINES);
             }
-            long[] result = new long[size];
-            for (int i = 0; i < size; i++) {
-                result[i] = start + i;
-            }
-            return result;
+            return row -> start <= row && row <= end;
         } catch (NumberFormatException e) {
             throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_VALUE_FOR_SKIPLINES);
         }
     }
 
-    public static long[] getSkipDataRows(Object skipLines) {
+    /**
+     * Returns a check for the data rows to skip. A range is checked by its endpoints, so its size has no cost.
+     *
+     * @param skipLines the skipLines configuration, either an array of row numbers or a "start-end" range
+     * @return a predicate that is true for the row numbers to skip
+     */
+    public static IntPredicate getSkipDataRows(Object skipLines) {
         if (skipLines == null) {
-            return EMPTY_LONG_ARRAY;
+            return row -> false;
         }
 
         if (skipLines instanceof BArray skipLinesArray) {
             if (skipLinesArray.getLength() == 0) {
-                return EMPTY_LONG_ARRAY;
+                return row -> false;
             }
-            return skipLinesArray.getIntArray();
+            long[] rows = skipLinesArray.getIntArray();
+            return row -> containsRow(rows, row);
         }
 
         return getSkipLinesFromStringConfigValue(StringUtils.getStringValue(skipLines));
+    }
+
+    private static boolean containsRow(long[] rows, int row) {
+        for (long skipRow : rows) {
+            if (skipRow == row) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean isNullValue(Object nullValue, Object value) {
