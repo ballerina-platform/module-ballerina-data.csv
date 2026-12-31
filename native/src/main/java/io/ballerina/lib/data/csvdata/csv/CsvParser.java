@@ -54,6 +54,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.IntPredicate;
 
 import static io.ballerina.lib.data.csvdata.utils.Constants.EscapeChar.BACKSLASH_CHAR;
 import static io.ballerina.lib.data.csvdata.utils.Constants.EscapeChar.BACKSPACE_CHAR;
@@ -936,7 +937,7 @@ public final class CsvParser {
             @Override
             public State transition(StateMachine sm, char[] buff, int i, int count) {
                 char separator = sm.config.delimiter;
-                long[] skipLines = CsvUtils.getSkipDataRows(sm.config.skipLines);
+                IntPredicate skipLines = CsvUtils.getSkipDataRows(sm.config.skipLines);
 
                 for (; i < count; i++) {
                     ch = buff[i];
@@ -971,7 +972,7 @@ public final class CsvParser {
                     }
 
                     if (sm.isCurrentCsvNodeEmpty) {
-                        if (ignoreRow(skipLines, sm.rowIndex)) {
+                        if (skipLines.test(sm.rowIndex)) {
                             updateLineAndColumnIndexes(sm);
                             sm.skipTheRow = true;
                             continue;
@@ -1098,15 +1099,6 @@ public final class CsvParser {
             sm.isColumnMaxSizeReached = false;
             sm.clear();
             sm.currentState = ROW_START_STATE;
-        }
-
-        private static boolean ignoreRow(long[] skipLines, int lineNumber) {
-            for (long skipLine : skipLines) {
-                if (skipLine == lineNumber) {
-                    return true;
-                }
-            }
-            return false;
         }
 
         private static void initiateNewRowType(StateMachine sm) {
