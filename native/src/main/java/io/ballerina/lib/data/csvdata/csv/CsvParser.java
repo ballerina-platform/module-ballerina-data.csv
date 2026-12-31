@@ -195,6 +195,7 @@ public final class CsvParser {
 
         try {
             while (!sm.streamingEof) {
+                int lastReadCount = sm.streamingBuffCount;
                 if (sm.index >= sm.streamingBuffCount) {
                     sm.streamingBuffCount = reader.read(sm.streamingBuff);
                     sm.index = 0;
@@ -202,11 +203,17 @@ public final class CsvParser {
                         sm.streamingEof = true;
                         // Handle final row if present
                         if (sm.currentCsvNode != null) {
-                            sm.currentState = sm.currentState.transition(sm, new char[]{EOF}, 0, 1);
-                            if (sm.currentCsvNode != null) {
-                                Object result = processStreamingResult(sm, sm.currentCsvNode, config);
-                                return DataUtils.validateConstraints(result, sm.streamingBTypedesc,
-                                        config.enableConstraintValidation);
+                            try {
+                                sm.currentState = sm.currentState.transition(sm, new char[]{EOF}, 0, 1);
+                                if (sm.currentCsvNode != null) {
+                                    Object result = processStreamingResult(sm, sm.currentCsvNode, config);
+                                    return DataUtils.validateConstraints(result, sm.streamingBTypedesc,
+                                            config.enableConstraintValidation);
+                                }
+                            } catch (Exception exception) {
+                                // The stream still ends with this error, so only add the missing log entry.
+                                logRejectedLastRow(environment, sm, exception, config, lastReadCount);
+                                throw exception;
                             }
                         }
                         return null;
@@ -280,6 +287,22 @@ public final class CsvParser {
         } catch (StateMachine.CsvParserException e) {
             throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TOKEN, e.getMessage(), sm.line, sm.column);
         }
+    }
+
+    /**
+     * Logs a last row that has no line terminator and was rejected at the end of the stream.
+     * The buffer still holds the characters of the last read, so the row is the text after its last line break.
+     */
+    private static void logRejectedLastRow(Environment environment, StateMachine sm, Exception exception,
+                                           CsvConfig config, int lastReadCount) {
+        if (config.failSafe == null || !isAllowedFailSafe(exception)) {
+            return;
+        }
+        String lastRead = new String(sm.streamingBuff, 0, Math.max(0, lastReadCount));
+        String offendingRow = lastRead.substring(lastRead.lastIndexOf(StateMachine.LINE_BREAK) + 1);
+        FailSafeUtils.handleFailSafeLogging(environment, config.failSafe, exception, offendingRow,
+                sm.lineNumber, sm.columnIndex, config.isLogFileOverwritten,
+                sm.enableConsoleLogs, sm.includeSourceDataInConsole);
     }
 
     /**

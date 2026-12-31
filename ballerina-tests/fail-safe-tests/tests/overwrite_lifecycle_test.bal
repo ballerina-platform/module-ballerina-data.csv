@@ -175,6 +175,59 @@ function testStreamRowAcceptedByLaterUnionMemberIsNotLogged() returns error? {
 }
 
 @test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
+function testRejectedLastStreamRowIsLoggedOnce() returns error? {
+    csv:FileWriteOption[] modes = [csv:OVERWRITE, csv:APPEND];
+    // The long input puts the last row in a later read than the first rows.
+    string longField = "".padEnd(1500, "z");
+    foreach csv:FileWriteOption mode in modes {
+        foreach string firstField in ["x", longField] {
+            foreach string lineEnd in ["", "\n"] {
+                OverwriteFixture fixture = check createOverwriteFixture(mode);
+                check io:fileWriteString(fixture.inputPath, string `a,b${"\n"}1,${firstField}${"\n"}x,y${lineEnd}`);
+                stream<byte[], io:Error?> input = check io:fileReadBlocksAsStream(fixture.inputPath);
+                stream<OverwriteRow|OverwriteOther, csv:Error?> rows = check csv:parseToStream(input, {
+                    failSafe: {
+                        enableConsoleLogs: false,
+                        fileOutputMode: {
+                            filePath: fixture.logPath,
+                            fileWriteOption: mode,
+                            contentType: csv:RAW_AND_METADATA
+                        }
+                    }
+                });
+                record {|OverwriteRow|OverwriteOther value;|}? first = check rows.next();
+                record {|OverwriteRow|OverwriteOther value;|}|csv:Error? last = rows.next();
+                string content = check readAndRemoveOverwriteFixture(fixture);
+                test:assertEquals(first?.value, {a: 1, b: firstField});
+                // APPEND also keeps the line that was in the file before.
+                test:assertEquals(countLogEntries(content), mode == csv:OVERWRITE ? 1 : 2, content);
+                test:assertTrue(content.includes("source value cannot converted"), content);
+                if lineEnd == "" {
+                    test:assertTrue(last is csv:Error, "Expected an error for the unterminated last row");
+                    test:assertTrue(content.includes(string `"offendingRow":"x,y"`), content);
+                } else {
+                    test:assertTrue(last is (), "Expected the terminated last row to be skipped");
+                }
+            }
+        }
+    }
+}
+
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
+function testUnterminatedLastStreamRowAcceptedByLaterUnionMemberIsNotLogged() returns error? {
+    OverwriteFixture fixture = check createOverwriteFixture();
+    check io:fileWriteString(fixture.inputPath, "a,b\n4,w,9\nx,1");
+    stream<byte[], io:Error?> input = check io:fileReadBlocksAsStream(fixture.inputPath);
+    stream<OverwriteRow|OverwriteOther, csv:Error?> rows = check csv:parseToStream(input, fixture.options);
+    (OverwriteRow|OverwriteOther)[] actual = check from OverwriteRow|OverwriteOther row in rows
+        select row;
+    string content = check readAndRemoveOverwriteFixture(fixture);
+    test:assertEquals(actual, [{a: "x", b: 1}]);
+    test:assertTrue(content.includes("invalid number of headers"), content);
+    test:assertEquals(countLogEntries(content), 1, content);
+}
+
+@test:Config {groups: ["fail_safe", "overwrite-lifecycle"]}
 function testOverwriteFixtureDirectoryIsRemoved() returns error? {
     OverwriteFixture fixture = check createOverwriteFixture();
     string _ = check readAndRemoveOverwriteFixture(fixture);
