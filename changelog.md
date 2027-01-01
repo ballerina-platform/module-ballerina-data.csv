@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 - [[#9413] Preserve carriage returns inside quoted CSV fields and headers](https://github.com/ballerina-platform/ballerina-library/issues/9413)
 - [[#9792] Fix CSV parsing of numbers with an explicit positive exponent](https://github.com/ballerina-platform/ballerina-library/issues/9792)
+- [[#9793] Fix accepting out-of-range values for `byte` and the 8-bit and 16-bit integer subtypes](https://github.com/ballerina-platform/ballerina-library/issues/9793)
 
 ## [1.0.1] - 2026-10-16
 
